@@ -59,6 +59,9 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define LEDRM7_Pin GPIO_PIN_14
 #define LEDRM7_GPIO_Port GPIOB
+#define SPI1_CS_Pin GPIO_PIN_14
+#define SPI1_CS_GPIO_Port GPIOD
+#define SPI1_CS_EXTI_IRQn EXTI15_10_IRQn
 #define LEDYM7_Pin GPIO_PIN_1
 #define LEDYM7_GPIO_Port GPIOE
 

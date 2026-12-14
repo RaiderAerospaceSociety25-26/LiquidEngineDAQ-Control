@@ -23,7 +23,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
+#include <string.h>
+#include <stddef.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -46,6 +48,12 @@
 #endif
 #endif /* DUAL_CORE_BOOT_SYNC_SEQUENCE */
 
+/* SPI1 setup; PT Teensy */
+#define CS_FLAG   0x01U         /* "chip select went high" = message over */
+#define LOG_UART  huart3      /* huart2 for USART2 and huart3 for USART3 */
+/* end SPI1 setup; PT Teensy */
+
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -57,10 +65,10 @@
 
 I2C_HandleTypeDef hi2c1;
 
-UART_HandleTypeDef hlpuart1;
-
 SPI_HandleTypeDef hspi1;
 SPI_HandleTypeDef hspi3;
+
+UART_HandleTypeDef huart3;
 
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
@@ -70,6 +78,26 @@ const osThreadAttr_t defaultTask_attributes = {
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* USER CODE BEGIN PV */
+/* SPI1 setup; communication with PT Teensy */
+osThreadId_t spiRxTaskHandle;
+const osThreadAttr_t spiRxTask_attributes = {
+  .name = "spiRxTask",
+  .stack_size = 512 * 4,        /* bytes; snprintf needs more than the default */
+  .priority = (osPriority_t) osPriorityAboveNormal,
+};
+/* Packet layout: must be identical on the Teensy */
+typedef struct __attribute__((packed)) {
+  uint16_t sync;        /* always 0xA55A */
+  uint16_t seq;         /* counts up by 1 per packet */
+  float    volts[8];    /* volts[0] = A0 ... volts[7] = A7 */
+  uint16_t checksum;    /* sum of all the bytes before this field */
+} PtPacket;
+_Static_assert(sizeof(PtPacket) == 38, "PtPacket must be 38 bytes");
+
+PtPacket rx_pkt;                /* watch these in Live Expressions */
+volatile uint32_t good_count = 0;
+volatile uint32_t bad_count = 0;
+/* end SPI1 setup; communication with PT Teensy */
 
 /* USER CODE END PV */
 
@@ -78,12 +106,13 @@ void SystemClock_Config(void);
 static void MPU_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_I2C1_Init(void);
-static void MX_LPUART1_UART_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_SPI3_Init(void);
+static void MX_USART3_UART_Init(void);
 void StartDefaultTask(void *argument);
 
 /* USER CODE BEGIN PFP */
+void StartSpiRxTask(void *argument); //SPI1 (PT Teensy)
 
 /* USER CODE END PFP */
 
@@ -161,9 +190,9 @@ if ( timeout < 0 )
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_I2C1_Init();
-  MX_LPUART1_UART_Init();
   MX_SPI1_Init();
   MX_SPI3_Init();
+  MX_USART3_UART_Init();
   /* USER CODE BEGIN 2 */
   //LED DEBUG
   //HAL_GPIO_WritePin(LEDGM7_GPIO_Port, LEDGM7_Pin, GPIO_PIN_SET);   /* green solid */
@@ -193,7 +222,15 @@ if ( timeout < 0 )
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+
+  /* SPI1 thread handler to receive PT data from Teensy */
+  spiRxTaskHandle = osThreadNew(StartSpiRxTask, NULL, &spiRxTask_attributes);
+  if (spiRxTaskHandle == NULL)
+  {
+    Error_Handler();
+  }
+  /* end SPI1 thread handler */
+
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -324,54 +361,6 @@ static void MX_I2C1_Init(void)
 }
 
 /**
-  * @brief LPUART1 Initialization Function
-  * @param None
-  * @retval None
-  */
-static void MX_LPUART1_UART_Init(void)
-{
-
-  /* USER CODE BEGIN LPUART1_Init 0 */
-
-  /* USER CODE END LPUART1_Init 0 */
-
-  /* USER CODE BEGIN LPUART1_Init 1 */
-
-  /* USER CODE END LPUART1_Init 1 */
-  hlpuart1.Instance = LPUART1;
-  hlpuart1.Init.BaudRate = 38400;
-  hlpuart1.Init.WordLength = UART_WORDLENGTH_8B;
-  hlpuart1.Init.StopBits = UART_STOPBITS_1;
-  hlpuart1.Init.Parity = UART_PARITY_NONE;
-  hlpuart1.Init.Mode = UART_MODE_TX_RX;
-  hlpuart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-  hlpuart1.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-  hlpuart1.Init.ClockPrescaler = UART_PRESCALER_DIV1;
-  hlpuart1.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-  hlpuart1.FifoMode = UART_FIFOMODE_DISABLE;
-  if (HAL_UART_Init(&hlpuart1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetTxFifoThreshold(&hlpuart1, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetRxFifoThreshold(&hlpuart1, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_DisableFifoMode(&hlpuart1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN LPUART1_Init 2 */
-
-  /* USER CODE END LPUART1_Init 2 */
-
-}
-
-/**
   * @brief SPI1 Initialization Function
   * @param None
   * @retval None
@@ -388,18 +377,17 @@ static void MX_SPI1_Init(void)
   /* USER CODE END SPI1_Init 1 */
   /* SPI1 parameter configuration*/
   hspi1.Instance = SPI1;
-  hspi1.Init.Mode = SPI_MODE_MASTER;
+  hspi1.Init.Mode = SPI_MODE_SLAVE;
   hspi1.Init.Direction = SPI_DIRECTION_2LINES_RXONLY;
-  hspi1.Init.DataSize = SPI_DATASIZE_4BIT;
+  hspi1.Init.DataSize = SPI_DATASIZE_8BIT;
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
-  hspi1.Init.NSS = SPI_NSS_HARD_INPUT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_2;
+  hspi1.Init.NSS = SPI_NSS_SOFT;
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
   hspi1.Init.CRCPolynomial = 0x0;
-  hspi1.Init.NSSPMode = SPI_NSS_PULSE_ENABLE;
+  hspi1.Init.NSSPMode = SPI_NSS_PULSE_DISABLE;
   hspi1.Init.NSSPolarity = SPI_NSS_POLARITY_LOW;
   hspi1.Init.FifoThreshold = SPI_FIFO_THRESHOLD_01DATA;
   hspi1.Init.TxCRCInitializationPattern = SPI_CRC_INITIALIZATION_ALL_ZERO_PATTERN;
@@ -441,7 +429,7 @@ static void MX_SPI3_Init(void)
   hspi3.Init.DataSize = SPI_DATASIZE_4BIT;
   hspi3.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi3.Init.CLKPhase = SPI_PHASE_1EDGE;
-  hspi3.Init.NSS = SPI_NSS_HARD_INPUT;
+  hspi3.Init.NSS = SPI_NSS_SOFT;
   hspi3.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_2;
   hspi3.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi3.Init.TIMode = SPI_TIMODE_DISABLE;
@@ -468,6 +456,54 @@ static void MX_SPI3_Init(void)
 }
 
 /**
+  * @brief USART3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART3_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART3_Init 0 */
+
+  /* USER CODE END USART3_Init 0 */
+
+  /* USER CODE BEGIN USART3_Init 1 */
+
+  /* USER CODE END USART3_Init 1 */
+  huart3.Instance = USART3;
+  huart3.Init.BaudRate = 115200;
+  huart3.Init.WordLength = UART_WORDLENGTH_8B;
+  huart3.Init.StopBits = UART_STOPBITS_1;
+  huart3.Init.Parity = UART_PARITY_NONE;
+  huart3.Init.Mode = UART_MODE_TX_RX;
+  huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart3.Init.OverSampling = UART_OVERSAMPLING_16;
+  huart3.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+  huart3.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+  huart3.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+  if (HAL_UART_Init(&huart3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetTxFifoThreshold(&huart3, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetRxFifoThreshold(&huart3, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_DisableFifoMode(&huart3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART3_Init 2 */
+
+  /* USER CODE END USART3_Init 2 */
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -482,6 +518,7 @@ static void MX_GPIO_Init(void)
   /* GPIO Ports Clock Enable */
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOE_CLK_ENABLE();
 
@@ -498,6 +535,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LEDRM7_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : SPI1_CS_Pin */
+  GPIO_InitStruct.Pin = SPI1_CS_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(SPI1_CS_GPIO_Port, &GPIO_InitStruct);
+
   /*Configure GPIO pin : LEDYM7_Pin */
   GPIO_InitStruct.Pin = LEDYM7_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
@@ -505,12 +548,89 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LEDYM7_GPIO_Port, &GPIO_InitStruct);
 
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(SPI1_CS_EXTI_IRQn, 5, 0);
+  HAL_NVIC_EnableIRQ(SPI1_CS_EXTI_IRQn);
+
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
 /* USER CODE BEGIN 4 */
+
+/* SPI1 (PT TEENSY) FULL TASK!! */
+/* Runs on the rising edge of CS (D10 / PD14). */
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+  if (GPIO_Pin == SPI1_CS_Pin && osKernelGetState() == osKernelRunning)
+  {
+    osThreadFlagsSet(spiRxTaskHandle, CS_FLAG);
+  }
+}
+
+void StartSpiRxTask(void *argument)
+{
+  char line[160];
+  int n;
+  const uint8_t *bytes = (const uint8_t *)&rx_pkt;
+
+  static const char hello[] = "SPI receiver ready\r\n";
+  HAL_UART_Transmit(&LOG_UART, (uint8_t *)hello, sizeof(hello) - 1, 100);
+
+  for (;;)
+  {
+
+    /* Arm the receiver for one packet */
+    memset(&rx_pkt, 0, sizeof(rx_pkt));
+    osThreadFlagsClear(CS_FLAG);
+    if (HAL_SPI_Receive_IT(&hspi1, (uint8_t *)&rx_pkt, sizeof(rx_pkt)) != HAL_OK)
+    {
+      HAL_SPI_Abort(&hspi1);
+      osDelay(10);
+      continue;
+    }
+
+    /* Sleep until the Teensy releases CS */
+    osThreadFlagsWait(CS_FLAG, osFlagsWaitAny, osWaitForever);
+
+    int complete = (HAL_SPI_GetState(&hspi1) == HAL_SPI_STATE_READY) &&
+                   (HAL_SPI_GetError(&hspi1) == HAL_SPI_ERROR_NONE);
+
+    uint16_t sum = 0;
+    for (size_t i = 0; i < offsetof(PtPacket, checksum); i++)
+    {
+      sum += bytes[i];
+    }
+
+    if (complete && rx_pkt.sync == 0xA55A && rx_pkt.checksum == sum)
+    {
+      good_count++;
+      HAL_GPIO_TogglePin(LEDYM7_GPIO_Port, LEDYM7_Pin);   /* yellow: good */
+      n = snprintf(line, sizeof(line), "seq %u:", (unsigned)rx_pkt.seq);
+      for (int ch = 0; ch < 8; ch++)
+      {
+        n += snprintf(line + n, sizeof(line) - n, " A%d=%.3f", ch, (double)rx_pkt.volts[ch]);
+      }
+      n += snprintf(line + n, sizeof(line) - n, "\r\n");
+    }
+    else
+    {
+      /* count the bytes BEFORE aborting, which resets the counter */
+      unsigned got = sizeof(rx_pkt) - hspi1.RxXferCount;
+      if (!complete)
+      {
+        HAL_SPI_Abort(&hspi1);
+      }
+      bad_count++;
+      HAL_GPIO_TogglePin(LEDRM7_GPIO_Port, LEDRM7_Pin);
+      n = snprintf(line, sizeof(line), "Bad: %u of 38 bytes, start %02X %02X %02X %02X\r\n",
+                   got, bytes[0], bytes[1], bytes[2], bytes[3]);
+    }
+    HAL_UART_Transmit(&LOG_UART, (uint8_t *)line, (uint16_t)n, 100);
+  }
+}
+/* END SPI1 (PT TEENSY) FULL TASK!! */
 
 /* USER CODE END 4 */
 
@@ -527,10 +647,10 @@ void StartDefaultTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-	  HAL_GPIO_TogglePin(LEDYM7_GPIO_Port, LEDYM7_Pin);
-	  HAL_GPIO_TogglePin(LEDRM7_GPIO_Port, LEDRM7_Pin);
-	  HAL_Delay(100);
-	  //	  HAL_GPIO_WritePin(LEDRM7_GPIO_Port, LEDRM7_Pin, GPIO_PIN_SET);
+	  osDelay(1000); //temporary for testing SPI1 functionality
+//	  HAL_GPIO_TogglePin(LEDYM7_GPIO_Port, LEDYM7_Pin);
+//	  HAL_GPIO_TogglePin(LEDRM7_GPIO_Port, LEDRM7_Pin);
+//	  HAL_Delay(100);
   }
   /* USER CODE END 5 */
 }

@@ -70,7 +70,7 @@ main-build: RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.elf secondary-outputs
 
 # Tool invocations
 RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.elf RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.map: $(OBJS) $(USER_OBJS) C:\Users\kylej\OneDrive\ -\ Texas\ Tech\ University\TTU\RAS\LiquidEngineDAQ-Control\firmware\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\CM4\STM32H755ZITX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\kylej\OneDrive - Texas Tech University\TTU\RAS\LiquidEngineDAQ-Control\firmware\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\CM4\STM32H755ZITX_FLASH.ld" --specs=nosys.specs -Wl,-Map="RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+	arm-none-eabi-gcc -o "RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\kylej\OneDrive - Texas Tech University\TTU\RAS\LiquidEngineDAQ-Control\firmware\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\RAS_Liquid_Controls_Nucleo144-H755ZI-Q\CM4\STM32H755ZITX_FLASH.ld" --specs=nosys.specs -Wl,-Map="RAS_Liquid_Controls_Nucleo144-H755ZI-Q_CM4.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -u _printf_float -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
