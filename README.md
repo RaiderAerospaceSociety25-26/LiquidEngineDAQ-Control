@@ -7,6 +7,9 @@ For master to-do list, see Kanban board in Teams for the most up-to-date informa
 CORRECTION TO THE CIRCUIT DIAGRAM: RST PIN ON THE ADS1256 IS ACTUALLY THE SYNC/PDWN PIN!!
 CORRECTION TO THE CIRCUIT DIAGRAM: NAU7802 AND ADS1115 PINS TO THE TEENSY ARE SWITCHED!! CONFIRM WITH HARDWARE BEFORE MAKING FINAL CHANGES TO THE CIRCUIT DIAGRAM!!
 
+
+CURRENTLY HAVING SIGNIFICANT ISSUES WITH ACTUALLY GETTING THE PT TEENSY TO READ FROM THE ADS1256!! ONLY DOES IT INTERMITTENTLY; POSSIBLY AN ISSUE WITH SIGNAL INTEGRITY AND THE WIRING THAT MAY NOT BE FIXABLE!!! 
+
 # Firmware
 ## Firmware Architecture
 Plan is to just use Arduino and the common setup and loop structure for the Teensys. The Nucleo will need STM32Cube IDE to be able to flash to both the M7 and M4 chip (there are other ways, but this is the easiest I think). Ideally move to something like FreeRTOS (i.e. X-CUBE-FREERTOS) for the Nucleo board eventually to potentially speed things up.
